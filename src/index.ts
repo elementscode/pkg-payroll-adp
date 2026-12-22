@@ -1,3 +1,1 @@
-export function hello(): string {
-  return "Hello from payroll-adp!";
-}
+export { provider } from "./provider";
