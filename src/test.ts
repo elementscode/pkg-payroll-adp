@@ -87,6 +87,18 @@ const LINES = [
   line("05/02/2031  - Prior", "Example, Ada", 12000, 2800, 0, 918),
 ];
 
+/* The reason the provider refuses a file, or "" when it reads the file. */
+function refusal(file: PayrollFile): string {
+  try {
+    provider.read(file);
+  }
+  catch (error) {
+    return (error as Error).message;
+  }
+
+  return "";
+}
+
 test("payroll-adp", () => {
   test("recognizes an ADP report and nothing else", () => {
     const other = writeWorkbook([{ name: "Sheet1", rows: [[text("Check Date"), text("Total Paid")]] }]);
@@ -159,5 +171,56 @@ test("payroll-adp", () => {
     }
 
     equal(message, "The rows of the ADP Payroll Summary do not add up to its Company Totals row, so the file was not read.");
+  });
+
+  test("an amount written as text that is not a number is refused, with the row and the text", () => {
+    const file = summaryFile("Payroll Summary", LINES);
+
+    /* Row 9 of the sheet is Grace's row of 06/13/2031. Column I is Net Pay. */
+    file.workbook!.sheets[0].rows[8][8] = text("see note");
+
+    equal(
+      refusal(file),
+      'The ADP Payroll Summary has "see note" in the Net Pay column of row 9, and that text is not an amount.',
+    );
+  });
+
+  test("a negative amount in parentheses is read as negative", () => {
+    const lines = [
+      line("06/13/2031 ", "Example, Ada", 3000, 700, 0, 300),
+      line("06/13/2031 ", "Sample, Grace", -500, -100, 0, -50),
+    ];
+
+    const file = summaryFile("Payroll Summary", lines);
+
+    /* Grace's row is a reversal, and its Total Paid is written as text in parentheses. */
+    file.workbook!.sheets[0].rows[8][5] = text("(500.00)");
+
+    equal(provider.read(file).payRuns[0].grossCents, 250000);
+  });
+
+  test("a file with no Name column is refused", () => {
+    const file = summaryFile("Payroll Summary", LINES);
+
+    file.workbook!.sheets[0].rows[6][3] = text("Employee");
+
+    equal(refusal(file), "The ADP Payroll Summary has no Name column.");
+  });
+
+  test("a withdrawal of 0 cents is left out", () => {
+    const read = provider.read(summaryFile("Payroll Summary", [line("06/13/2031 ", "Example, Ada", 1000, 0, 0, 0)]));
+
+    equal(read.payRuns[0].details.withdrawals, [{ kind: WithdrawalKind.NetPay, amountCents: 100000 }]);
+  });
+
+  test("the words after a check date are the run's label and not a vendor id", () => {
+    const read = provider.read(summaryFile("Payroll Summary", [
+      line("06/13/2031 ", "Example, Ada", 3000, 700, 0, 300),
+      line("06/13/2031  - Bonus", "Example, Ada", 500, 100, 0, 50),
+    ]));
+
+    equal(read.payRuns.map((payRun) => payRun.paidOn), ["2031-06-13", "2031-06-13"]);
+    equal(read.payRuns.map((payRun) => payRun.label), [undefined, "Bonus"]);
+    equal(read.payRuns.map((payRun) => payRun.vendorId), [undefined, undefined]);
   });
 });

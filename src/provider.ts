@@ -1,4 +1,15 @@
-import { Cell, PayRunInput, PayrollFile, PayrollProvider, PayrollReport, Sheet, WithdrawalKind, cellCents, cellText } from "@elements/payroll";
+import {
+  Cell,
+  PayRunInput,
+  PayrollFile,
+  PayrollProvider,
+  PayrollReport,
+  Sheet,
+  SheetTable,
+  WithdrawalKind,
+  cellDay,
+  cellText,
+} from "@elements/payroll";
 
 /* The vendor's name as payroll stores it. */
 const VENDOR = "adp";
@@ -16,10 +27,13 @@ const TOTAL_EXPENSES = "Total Expenses";
 const CHECK_DATE = "Check Date";
 const NAME = "Name";
 
-const REQUIRED = [CHECK_DATE, TOTAL_PAID, TAX_WITHHELD, DEDUCTIONS, NET_PAY, EMPLOYER_LIABILITY, TOTAL_EXPENSES];
+const REQUIRED = [CHECK_DATE, NAME, TOTAL_PAID, TAX_WITHHELD, DEDUCTIONS, NET_PAY, EMPLOYER_LIABILITY, TOTAL_EXPENSES];
+
+/* What starts an error about the sheet. */
+const TITLE = "The ADP Payroll Summary";
 
 /* ADP writes a check date as month/day/year, and after " - " a label for some rows. */
-const CHECK_DATE_CELL = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s*(?:-\s*(.*))?$/;
+const CHECK_DATE_LABEL = /^\s*\d{1,2}\/\d{1,2}\/\d{4}\s*-\s*(.*)$/;
 
 /*
  * The label ADP puts after the check date of the rows that are not a payroll
@@ -48,33 +62,6 @@ function isAdpReport(sheet: Sheet): boolean {
   return first.some((line) => line.startsWith("Company:")) && reportName(sheet) !== undefined;
 }
 
-/* The row of column headings, and the column of each heading. */
-interface Header {
-  row: number;
-  columns: Map<string, number>;
-}
-
-/* Finds the heading row in the first rows of the sheet: the one that has a Check Date heading. */
-function findHeader(sheet: Sheet): Header | undefined {
-  for (let row = 0; row < Math.min(sheet.rows.length, 30); row++) {
-    const columns = new Map<string, number>();
-
-    sheet.rows[row].forEach((cell: Cell, column: number) => {
-      const heading = cellText(cell).trim();
-
-      if (heading !== "") {
-        columns.set(heading, column);
-      }
-    });
-
-    if (columns.has(CHECK_DATE) && columns.has(TOTAL_PAID)) {
-      return { row, columns };
-    }
-  }
-
-  return undefined;
-}
-
 /* A check date cell as a calendar day and the label after it. */
 interface CheckDate {
   day: string;
@@ -82,24 +69,15 @@ interface CheckDate {
 }
 
 function readCheckDate(cell: Cell | undefined): CheckDate | undefined {
-  if (!cell) {
+  const day = cellDay(cell);
+
+  if (!day) {
     return undefined;
   }
 
-  if (cell.type === "date") {
-    return { day: cell.value, label: "" };
-  }
+  const match = CHECK_DATE_LABEL.exec(cellText(cell));
 
-  const match = CHECK_DATE_CELL.exec(cellText(cell).trim());
-
-  if (!match) {
-    return undefined;
-  }
-
-  return {
-    day: `${match[3]}-${match[1].padStart(2, "0")}-${match[2].padStart(2, "0")}`,
-    label: (match[4] ?? "").trim(),
-  };
+  return { day, label: match ? match[1].trim() : "" };
 }
 
 /* The sums of one check date's rows. */
@@ -128,11 +106,20 @@ function toPayRun(sums: Sums): PayRunInput {
     notes.push("The file does not say how the rest is split between the tax debit and the deductions debit.");
   }
 
+  /* ADP takes each amount as its own debit. An amount of 0 has no debit. */
+  const withdrawals = [
+    { kind: WithdrawalKind.NetPay, amountCents: sums.netPayCents },
+    { kind: rest, amountCents: restCents },
+  ].filter((withdrawal) => withdrawal.amountCents !== 0);
+
   return {
     vendor: VENDOR,
 
-    /* ADP gives a run no id. The label after a check date, when a row has one, tells apart two runs of one day. */
-    vendorId: sums.label === "" ? undefined : sums.label,
+    /*
+     * ADP gives a run no id, so vendorId is left out. The label after a check
+     * date, when a row has one, tells apart two runs of one day.
+     */
+    label: sums.label === "" ? undefined : sums.label,
     paidOn: sums.day,
     grossCents: sums.grossCents,
     employeeTaxesCents: sums.taxWithheldCents,
@@ -150,10 +137,7 @@ function toPayRun(sums: Sums): PayRunInput {
       employerTaxes: { [EMPLOYER_LIABILITY]: sums.employerLiabilityCents },
       deductions: { [DEDUCTIONS]: sums.deductionsCents },
       employerBenefits: {},
-      withdrawals: [
-        { kind: WithdrawalKind.NetPay, amountCents: sums.netPayCents },
-        { kind: rest, amountCents: restCents },
-      ],
+      withdrawals,
       notes,
     },
   };
@@ -161,37 +145,37 @@ function toPayRun(sums: Sums): PayRunInput {
 
 /* The pay runs of a Payroll Summary sheet: one for each check date, without the prior provider's rows. */
 function readSummary(sheet: Sheet): PayRunInput[] {
-  const header = findHeader(sheet);
+  const table = SheetTable.find(sheet, TITLE, [CHECK_DATE, TOTAL_PAID]);
 
-  if (!header) {
+  if (!table) {
     throw new Error("The ADP Payroll Summary has no row of column headings with Check Date and Total Paid.");
   }
 
   for (const heading of REQUIRED) {
-    if (!header.columns.has(heading)) {
-      throw new Error(`The ADP Payroll Summary has no ${heading} column.`);
+    if (!table.has(heading)) {
+      throw new Error(`${TITLE} has no ${heading} column.`);
     }
   }
 
-  const column = (heading: string): number => header.columns.get(heading) ?? -1;
   const runs = new Map<string, Sums>();
   let listedCents = 0;
   let companyTotalCents: number | undefined;
 
-  for (let index = header.row + 1; index < sheet.rows.length; index++) {
-    const row = sheet.rows[index];
-    const checkDate = readCheckDate(row[column(CHECK_DATE)]);
+  for (const row of table.rows) {
+    const checkDate = readCheckDate(table.cell(row, CHECK_DATE));
 
     if (!checkDate) {
-      /* The row under "Company Totals and Count" holds the sums of every row above. */
-      if (cellText(sheet.rows[index - 1]?.[0]).startsWith("Company Totals") && companyTotalCents === undefined) {
-        companyTotalCents = cellCents(row[column(TOTAL_EXPENSES)]);
+      /* The row under "Company Totals and Count" holds the sums of every row above. row.number counts from 1. */
+      const above = sheet.rows[row.number - 2];
+
+      if (cellText(above?.[0]).startsWith("Company Totals") && companyTotalCents === undefined) {
+        companyTotalCents = table.cents(row, TOTAL_EXPENSES);
       }
 
       continue;
     }
 
-    listedCents += cellCents(row[column(TOTAL_EXPENSES)]);
+    listedCents += table.cents(row, TOTAL_EXPENSES);
 
     if (PRIOR.test(checkDate.label)) {
       continue;
@@ -216,13 +200,13 @@ function readSummary(sheet: Sheet): PayRunInput[] {
       runs.set(key, sums);
     }
 
-    sums.names.add(cellText(row[column(NAME)]).trim());
-    sums.grossCents += cellCents(row[column(TOTAL_PAID)]);
-    sums.taxWithheldCents += cellCents(row[column(TAX_WITHHELD)]);
-    sums.deductionsCents += cellCents(row[column(DEDUCTIONS)]);
-    sums.netPayCents += cellCents(row[column(NET_PAY)]);
-    sums.employerLiabilityCents += cellCents(row[column(EMPLOYER_LIABILITY)]);
-    sums.totalExpensesCents += cellCents(row[column(TOTAL_EXPENSES)]);
+    sums.names.add(table.text(row, NAME));
+    sums.grossCents += table.cents(row, TOTAL_PAID);
+    sums.taxWithheldCents += table.cents(row, TAX_WITHHELD);
+    sums.deductionsCents += table.cents(row, DEDUCTIONS);
+    sums.netPayCents += table.cents(row, NET_PAY);
+    sums.employerLiabilityCents += table.cents(row, EMPLOYER_LIABILITY);
+    sums.totalExpensesCents += table.cents(row, TOTAL_EXPENSES);
   }
 
   if (companyTotalCents !== undefined && companyTotalCents !== listedCents) {

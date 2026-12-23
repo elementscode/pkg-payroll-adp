@@ -20,7 +20,7 @@ finds each column by its heading. It reads these columns:
 
 | Column | Where it goes |
 |---|---|
-| Check Date | `paidOn`. The label ADP writes after ` - ` in the cell, when the cell has one, is `vendorId`. |
+| Check Date | `paidOn`. The label ADP writes after ` - ` in the cell, when the cell has one, is `label`. |
 | Name | `details.employees`, the number of different names |
 | Total Paid | `grossCents`, `details.earnings` |
 | Tax Withheld | `employeeTaxesCents`, `details.employeeTaxes` |
@@ -30,8 +30,16 @@ finds each column by its heading. It reads these columns:
 | Total Expenses | `totalCents` |
 
 - Rows with the same check date and label are added into one pay run.
-- ADP gives a pay run no id, so `vendorId` is left out for a check date with
-  no label, and `@elements/payroll` stores null.
+- ADP gives a pay run no id, so `vendorId` is always left out and
+  `@elements/payroll` stores null. Payroll finds a stored ADP pay run by its
+  vendor, check date and label. A corrected Payroll Summary with other
+  amounts for the same check date and label changes the stored pay run, and
+  does not add a second one.
+- Every column in the table above is required. A file without one of them
+  is refused with the column's name.
+- An amount written as text in parentheses, such as `(500.00)`, is negative.
+  Other text in an amount column is refused with the row and the text.
+- A withdrawal of 0 cents is left out of `details.withdrawals`.
 - ADP writes ` - Prior` after the check date of rows that hold an earlier
   provider's totals, loaded when the company moved to ADP. The provider leaves
   out every row with that label. Their amounts are still counted when the
