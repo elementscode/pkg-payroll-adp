@@ -1,5 +1,6 @@
 {
   name: "@elements/payroll-adp",
+  description: "ADP for @elements/payroll: a provider that reads the Payroll Summary report of ADP RUN, downloaded as Excel, into one pay run for each check date.",
   version: "0.1.0",
   package: {
     peerDependencies: {
