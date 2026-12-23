@@ -1,5 +1,5 @@
 import { test, equal } from "@elements/app";
-import { Cell, PayrollFile, readWorkbook, writeWorkbook } from "@elements/payroll";
+import { Cell, PayrollFile, WithdrawalKind, readWorkbook, writeWorkbook } from "@elements/payroll";
 import { provider } from "./provider";
 
 function text(value: string): Cell {
@@ -97,13 +97,17 @@ test("payroll-adp", () => {
   });
 
   test("each check date is one pay run, and the prior provider's rows are left out", () => {
-    const payRuns = provider.read(summaryFile("Payroll Summary", LINES));
+    const read = provider.read(summaryFile("Payroll Summary", LINES));
+    const payRuns = read.payRuns;
 
-    equal(payRuns.map((payRun) => payRun.payDate), ["2031-05-30", "2031-06-13"]);
+    equal(provider.vendor, "adp");
+    equal(read.report, "Payroll Summary");
+    equal(payRuns.map((payRun) => payRun.paidOn), ["2031-05-30", "2031-06-13"]);
+    equal(payRuns.map((payRun) => payRun.vendor), ["adp", "adp"]);
+    equal(payRuns.map((payRun) => payRun.vendorId), [undefined, undefined]);
 
     const june = payRuns[1];
 
-    equal(june.checkDate, "2031-06-13");
     equal(june.grossCents, 500010);
     equal(june.employeeTaxesCents, 110035);
     equal(june.deductionsCents, 15000);
@@ -111,19 +115,18 @@ test("payroll-adp", () => {
     equal(june.employerTaxesCents, 48251);
     equal(june.benefitsEmployerCents, 0);
     equal(june.totalCents, 548261);
-    equal(june.details.report, "Payroll Summary");
     equal(june.details.employees, 2);
     equal(june.details.earnings, { "Total Paid": 500010 });
     equal(june.details.employeeTaxes, { "Tax Withheld": 110035 });
     equal(june.details.deductions, { Deductions: 15000 });
     equal(june.details.employerTaxes, { "Employer Liability": 48251 });
     equal(june.details.withdrawals, [
-      { label: "net pay", cents: 374975 },
-      { label: "taxes and deductions", cents: 173286 },
+      { kind: WithdrawalKind.NetPay, amountCents: 374975 },
+      { kind: WithdrawalKind.TaxesAndDeductions, amountCents: 173286 },
     ]);
 
     equal(payRuns[0].totalCents, 322950);
-    equal(payRuns[0].details.withdrawals[1], { label: "taxes", cents: 92974 });
+    equal(payRuns[0].details.withdrawals[1], { kind: WithdrawalKind.Taxes, amountCents: 92974 });
   });
 
   test("another ADP report is refused with its name", () => {

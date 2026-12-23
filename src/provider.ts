@@ -1,4 +1,7 @@
-import { Cell, PayRunInput, PayrollFile, PayrollProvider, Sheet, cellCents, cellText } from "@elements/payroll";
+import { Cell, PayRunInput, PayrollFile, PayrollProvider, PayrollReport, Sheet, WithdrawalKind, cellCents, cellText } from "@elements/payroll";
+
+/* The vendor's name as payroll stores it. */
+const VENDOR = "adp";
 
 /* The report this provider reads, as ADP names it in the file's second line. */
 const REPORT = "Payroll Summary";
@@ -119,16 +122,18 @@ function toPayRun(sums: Sums): PayRunInput {
 
   /* ADP takes net pay as one debit. Taxes, and deductions with the employer's share, follow as their own debits. */
   const restCents = sums.totalExpensesCents - sums.netPayCents;
-  const rest = sums.deductionsCents === 0 ? "taxes" : "taxes and deductions";
+  const rest = sums.deductionsCents === 0 ? WithdrawalKind.Taxes : WithdrawalKind.TaxesAndDeductions;
 
   if (sums.deductionsCents !== 0) {
     notes.push("The file does not say how the rest is split between the tax debit and the deductions debit.");
   }
 
   return {
-    reference: sums.label,
-    payDate: sums.day,
-    checkDate: sums.day,
+    vendor: VENDOR,
+
+    /* ADP gives a run no id. The label after a check date, when a row has one, tells apart two runs of one day. */
+    vendorId: sums.label === "" ? undefined : sums.label,
+    paidOn: sums.day,
     grossCents: sums.grossCents,
     employeeTaxesCents: sums.taxWithheldCents,
     employerTaxesCents: sums.employerLiabilityCents,
@@ -139,7 +144,6 @@ function toPayRun(sums: Sums): PayRunInput {
     /* Total Expenses is Total Paid plus Employer Liability: everything ADP takes from the bank for the run. */
     totalCents: sums.totalExpensesCents,
     details: {
-      report: REPORT,
       employees: sums.names.size,
       earnings: { [TOTAL_PAID]: sums.grossCents },
       employeeTaxes: { [TAX_WITHHELD]: sums.taxWithheldCents },
@@ -147,8 +151,8 @@ function toPayRun(sums: Sums): PayRunInput {
       deductions: { [DEDUCTIONS]: sums.deductionsCents },
       employerBenefits: {},
       withdrawals: [
-        { label: "net pay", cents: sums.netPayCents },
-        { label: rest, cents: restCents },
+        { kind: WithdrawalKind.NetPay, amountCents: sums.netPayCents },
+        { kind: rest, amountCents: restCents },
       ],
       notes,
     },
@@ -237,13 +241,13 @@ function readSummary(sheet: Sheet): PayRunInput[] {
  *   payroll.configure(config.payroll, { providers: [adp.provider] });
  */
 export const provider: PayrollProvider = {
-  name: "adp",
+  vendor: VENDOR,
 
   recognizes(file: PayrollFile): boolean {
     return file.workbook !== undefined && file.workbook.sheets.some(isAdpReport);
   },
 
-  read(file: PayrollFile): PayRunInput[] {
+  read(file: PayrollFile): PayrollReport {
     const sheet = file.workbook?.sheets.find(isAdpReport);
 
     if (!sheet) {
@@ -256,6 +260,6 @@ export const provider: PayrollProvider = {
       throw new Error(`The file is ADP's ${report} report. Download the Payroll Summary report as Excel and drop that file.`);
     }
 
-    return readSummary(sheet);
+    return { report: REPORT, payRuns: readSummary(sheet) };
   },
 };

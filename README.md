@@ -7,18 +7,20 @@ check date in the file.
 It has no tables, no routes and no `configure`. It exports one value:
 
 ```ts
-export const provider: PayrollProvider;   // provider.name is "adp"
+export const provider: PayrollProvider;   // provider.vendor is "adp"
 ```
 
 ## The file it reads
 
 The first rows of the sheet are `Company: ...`, `Report: Payroll Summary` and
-the range of check dates. One row holds the column headings, and the provider
+the range of check dates. `provider.read` returns
+`{ report: "Payroll Summary", payRuns }`, and each pay run has the vendor
+`adp`. One row holds the column headings, and the provider
 finds each column by its heading. It reads these columns:
 
 | Column | Where it goes |
 |---|---|
-| Check Date | `payDate` and `checkDate` |
+| Check Date | `paidOn`. The label ADP writes after ` - ` in the cell, when the cell has one, is `vendorId`. |
 | Name | `details.employees`, the number of different names |
 | Total Paid | `grossCents`, `details.earnings` |
 | Tax Withheld | `employeeTaxesCents`, `details.employeeTaxes` |
@@ -27,7 +29,9 @@ finds each column by its heading. It reads these columns:
 | Employer Liability | `employerTaxesCents`, `details.employerTaxes` |
 | Total Expenses | `totalCents` |
 
-- Rows with the same check date are added into one pay run.
+- Rows with the same check date and label are added into one pay run.
+- ADP gives a pay run no id, so `vendorId` is left out for a check date with
+  no label, and `@elements/payroll` stores null.
 - ADP writes ` - Prior` after the check date of rows that hold an earlier
   provider's totals, loaded when the company moved to ADP. The provider leaves
   out every row with that label. Their amounts are still counted when the
@@ -41,8 +45,10 @@ finds each column by its heading. It reads these columns:
 `totalCents` is the Total Expenses column: Total Paid plus Employer
 Liability. ADP takes that amount from the bank as separate debits: net pay,
 then taxes, then deductions together with the employer's contribution when the
-pay run has deductions. `details.withdrawals` lists net pay and the remaining
-amount. The file does not say how the remaining amount is split between the
+pay run has deductions. `details.withdrawals` lists net pay
+(`WithdrawalKind.NetPay`) and the remaining amount, as `WithdrawalKind.Taxes`
+when the pay run has no deductions and `WithdrawalKind.TaxesAndDeductions`
+when it has. The file does not say how the remaining amount is split between the
 tax debit and the deductions debit.
 
 The Payroll Summary has one Employer Liability column. Employer taxes and
