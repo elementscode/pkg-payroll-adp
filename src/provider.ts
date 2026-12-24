@@ -1,3 +1,4 @@
+import { ValidationError } from "@elements/app";
 import {
   Cell,
   PayRunInput,
@@ -148,12 +149,12 @@ function readSummary(sheet: Sheet): PayRunInput[] {
   const table = SheetTable.find(sheet, TITLE, [CHECK_DATE, TOTAL_PAID]);
 
   if (!table) {
-    throw new Error("The ADP Payroll Summary has no row of column headings with Check Date and Total Paid.");
+    throw new ValidationError("The ADP Payroll Summary has no row of column headings with Check Date and Total Paid.");
   }
 
   for (const heading of REQUIRED) {
     if (!table.has(heading)) {
-      throw new Error(`${TITLE} has no ${heading} column.`);
+      throw new ValidationError(`${TITLE} has no ${heading} column.`);
     }
   }
 
@@ -210,7 +211,7 @@ function readSummary(sheet: Sheet): PayRunInput[] {
   }
 
   if (companyTotalCents !== undefined && companyTotalCents !== listedCents) {
-    throw new Error("The rows of the ADP Payroll Summary do not add up to its Company Totals row, so the file was not read.");
+    throw new ValidationError("The rows of the ADP Payroll Summary do not add up to its Company Totals row, so the file was not read.");
   }
 
   return [...runs.values()]
@@ -235,13 +236,13 @@ export const provider: PayrollProvider = {
     const sheet = file.workbook?.sheets.find(isAdpReport);
 
     if (!sheet) {
-      throw new Error("The file is not an ADP report.");
+      throw new ValidationError("The file is not an ADP report.");
     }
 
     const report = reportName(sheet);
 
     if (report !== REPORT) {
-      throw new Error(`The file is ADP's ${report} report. Download the Payroll Summary report as Excel and drop that file.`);
+      throw new ValidationError(`The file is ADP's ${report} report. Download the Payroll Summary report as Excel and drop that file.`);
     }
 
     return { report: REPORT, payRuns: readSummary(sheet) };

@@ -1,4 +1,4 @@
-import { test, equal } from "@elements/app";
+import { ValidationError, test, equal } from "@elements/app";
 import { Cell, PayrollFile, WithdrawalKind, readWorkbook, writeWorkbook } from "@elements/payroll";
 import { provider } from "./provider";
 
@@ -87,13 +87,17 @@ const LINES = [
   line("05/02/2031  - Prior", "Example, Ada", 12000, 2800, 0, 918),
 ];
 
-/* The reason the provider refuses a file, or "" when it reads the file. */
+/*
+ * The reason the provider refuses a file, or "" when it reads the file. The
+ * provider refuses with a ValidationError: payroll shows that class's text to
+ * the person who dropped the file, and the text of no other error.
+ */
 function refusal(file: PayrollFile): string {
   try {
     provider.read(file);
   }
   catch (error) {
-    return (error as Error).message;
+    return error instanceof ValidationError ? error.message : `not a ValidationError: ${(error as Error).message}`;
   }
 
   return "";
