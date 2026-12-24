@@ -181,7 +181,7 @@ test("payroll-adp", () => {
     const file = summaryFile("Payroll Summary", LINES);
 
     /* Row 9 of the sheet is Grace's row of 06/13/2031. Column I is Net Pay. */
-    file.workbook!.sheets[0].rows[8][8] = text("see note");
+    file.workbook!.sheets[0].rows[8]![8] = text("see note");
 
     equal(
       refusal(file),
@@ -194,7 +194,7 @@ test("payroll-adp", () => {
     for (const written of ["1.234,56", "1 234,56", "1234,56", "1.234", "12,34.56"]) {
       const file = summaryFile("Payroll Summary", LINES);
 
-      file.workbook!.sheets[0].rows[8][8] = text(written);
+      file.workbook!.sheets[0].rows[8]![8] = text(written);
 
       equal(
         refusal(file),
@@ -206,10 +206,32 @@ test("payroll-adp", () => {
     for (const [written, cents] of [["1,446.99", 144699], ["1446.99", 144699], ["$1,446.99", 144699], ["", 0]] as [string, number][]) {
       const file = summaryFile("Payroll Summary", LINES);
 
-      file.workbook!.sheets[0].rows[8][8] = text(written);
+      file.workbook!.sheets[0].rows[8]![8] = text(written);
 
       equal([written, provider.read(file).payRuns[1].netPayCents], [written, 214975 + cents]);
     }
+  });
+
+  test("a summary that starts far down its sheet, after rows the file leaves out, is read", () => {
+    const file = summaryFile("Payroll Summary", LINES);
+    const rows = file.workbook!.sheets[0].rows;
+
+    /* Rows 3 and 4 of the sheet, the two "Check Dates" lines, are left out of the file: no row is at their place. */
+    delete rows[2];
+    delete rows[3];
+
+    equal([rows[2], rows[3]], [undefined, undefined]);
+    equal(provider.recognizes(file), true);
+    equal(provider.read(file).payRuns.map((payRun) => payRun.paidOn), ["2031-05-30", "2031-06-13"]);
+
+    /* The same when the sheet's first row is left out and the report's lines follow it. */
+    const late = summaryFile("Payroll Summary", LINES);
+
+    late.workbook!.sheets[0].rows.unshift(undefined);
+    delete late.workbook!.sheets[0].rows[0];
+
+    equal(provider.recognizes(late), true);
+    equal(provider.read(late).payRuns.map((payRun) => payRun.totalCents), [322950, 548261]);
   });
 
   test("a negative amount in parentheses is read as negative", () => {
@@ -221,7 +243,7 @@ test("payroll-adp", () => {
     const file = summaryFile("Payroll Summary", lines);
 
     /* Grace's row is a reversal, and its Total Paid is written as text in parentheses. */
-    file.workbook!.sheets[0].rows[8][5] = text("(500.00)");
+    file.workbook!.sheets[0].rows[8]![5] = text("(500.00)");
 
     equal(provider.read(file).payRuns[0].grossCents, 250000);
   });
@@ -229,7 +251,7 @@ test("payroll-adp", () => {
   test("a file with no Name column is refused", () => {
     const file = summaryFile("Payroll Summary", LINES);
 
-    file.workbook!.sheets[0].rows[6][3] = text("Employee");
+    file.workbook!.sheets[0].rows[6]![3] = text("Employee");
 
     equal(refusal(file), "The ADP Payroll Summary has no Name column.");
   });

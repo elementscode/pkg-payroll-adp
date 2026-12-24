@@ -46,7 +46,7 @@ const PRIOR = /^prior\b/i;
 /* The value after "Report:" in the lines above the table, or undefined when the sheet has no such line. */
 function reportName(sheet: Sheet): string | undefined {
   for (const row of sheet.rows.slice(0, 10)) {
-    const match = /^Report:\s*(.*)$/.exec(cellText(row[0]).trim());
+    const match = /^Report:\s*(.*)$/.exec(cellText(row?.[0]).trim());
 
     if (match) {
       return match[1].trim();
@@ -58,7 +58,7 @@ function reportName(sheet: Sheet): string | undefined {
 
 /* Whether the lines above the table are the ones ADP RUN writes: "Company: ..." then "Report: ...". */
 function isAdpReport(sheet: Sheet): boolean {
-  const first = sheet.rows.slice(0, 10).map((row) => cellText(row[0]).trim());
+  const first = sheet.rows.slice(0, 10).map((row) => cellText(row?.[0]).trim());
 
   return first.some((line) => line.startsWith("Company:")) && reportName(sheet) !== undefined;
 }
