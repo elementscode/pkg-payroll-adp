@@ -18,7 +18,9 @@ ADP file on.
 
 ### Config Keys
 
-The package reads no key of `config.jsoc` and calls no outside service.
+The package reads no key of `config.jsoc`. It calls no ADP API and downloads
+no file: a person downloads the report from ADP RUN and drops it on
+payroll's page.
 
 ### Setup
 
