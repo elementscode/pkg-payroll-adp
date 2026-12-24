@@ -89,8 +89,11 @@ of them with the column's name:
 - ADP gives a pay run no id, so `vendorId` is left out. Payroll finds a
   stored ADP pay run by its vendor, check date and label, so a corrected
   Payroll Summary changes the stored pay run and does not add a second one.
-- An amount written as text in parentheses, such as `(500.00)`, is negative.
-  Other text in an amount column is refused with the row and the text.
+- An amount written as text has a `.` before the cents and may have a `$`
+  and a comma between groups of three digits: `1,234.56`. In parentheses or
+  after a `-`, such as `(500.00)`, it is negative, and an empty cell is 0.
+  Other text in an amount column, such as `1.234,56`, is refused with the
+  row and the text.
 - Rows with the label `Prior` hold an earlier provider's totals, and the
   provider leaves them out.
 - A file whose rows do not add up to its Company Totals row is refused.

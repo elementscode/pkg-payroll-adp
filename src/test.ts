@@ -185,6 +185,29 @@ test("payroll-adp", () => {
     );
   });
 
+  test("an amount written with the cents after a comma is refused, never stored as another amount", () => {
+    /* Row 9 of the sheet is Grace's row of 06/13/2031. Column I is Net Pay. */
+    for (const written of ["1.234,56", "1 234,56", "1234,56", "1.234", "12,34.56"]) {
+      const file = summaryFile("Payroll Summary", LINES);
+
+      file.workbook!.sheets[0].rows[8][8] = text(written);
+
+      equal(
+        refusal(file),
+        `The ADP Payroll Summary has "${written}" in the Net Pay column of row 9, and that text is not an amount.`,
+      );
+    }
+
+    /* The same amount written with a point before the cents is read, with or without the commas, and an empty cell is 0. */
+    for (const [written, cents] of [["1,446.99", 144699], ["1446.99", 144699], ["$1,446.99", 144699], ["", 0]] as [string, number][]) {
+      const file = summaryFile("Payroll Summary", LINES);
+
+      file.workbook!.sheets[0].rows[8][8] = text(written);
+
+      equal([written, provider.read(file).payRuns[1].netPayCents], [written, 214975 + cents]);
+    }
+  });
+
   test("a negative amount in parentheses is read as negative", () => {
     const lines = [
       line("06/13/2031 ", "Example, Ada", 3000, 700, 0, 300),
