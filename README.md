@@ -26,12 +26,25 @@ None. The package reads the file a person downloaded from ADP.
 The app passes the package's `provider` to `payroll.configure`.
 
 ```ts setup/packages.ts
+import * as auth from "@elements/auth";
 import * as payroll from "@elements/payroll";
+import { PayrollAction } from "@elements/payroll/models";
 import { provider as adp } from "@elements/payroll-adp";
 
 payroll.configure({}, {
   providers: [adp],
-  authorize: () => true,
+  authorize: (action) => {
+    switch (action) {
+      case PayrollAction.Read:
+      case PayrollAction.Import:
+        auth.requireRoles(["finance"]);
+
+        return true;
+
+      default:
+        return false;
+    }
+  },
 });
 ```
 
