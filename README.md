@@ -4,7 +4,13 @@ The ADP provider for `@elements/payroll`. It reads the Payroll Summary report
 of ADP RUN, downloaded as Excel (`.xlsx`), and returns one pay run for each
 check date in the file.
 
-Its page: https://elements.dev/packages/@elements/payroll-adp
+Install [Elements](https://elements.dev), then add this package to your app:
+
+```bash Terminal
+elements install @elements/payroll-adp
+```
+
+Or tell your agent to add `@elements/payroll-adp` to your app.
 
 ## Integration
 
